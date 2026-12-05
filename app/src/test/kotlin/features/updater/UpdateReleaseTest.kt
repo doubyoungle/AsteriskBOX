@@ -20,6 +20,10 @@ class UpdateReleaseTest {
         val universal = apk("universal")
         val metadata = release(universal, secondary, arm)
         assertEquals("arm64-v8a", select(metadata, 659)?.abi)
+        assertEquals(
+            "https://github.com/$repository/releases/download/$tag/AsteriskBOX_1.2.1-r.1-660-arm64-v8a.apk",
+            select(metadata, 659)?.url,
+        )
         assertEquals("armeabi-v7a", select(release(universal, secondary), 659)?.abi)
         assertEquals("universal", select(release(universal), 659)?.abi)
         assertNull(select(release(apk("x86")), 659))

@@ -24,7 +24,7 @@ done <<< "$prior_tags"
 existing="$(jq -c --arg tag "$tag" 'first(.[][] | select(.tag_name == $tag)) // empty' <<< "$published")"
 if [[ -z "$existing" ]]; then
   gh release create "$tag" --verify-tag --draft --title "AsteriskBOX ${tag#v}" \
-    --notes "Based on Asterisk4Magisk/AsteriskBOX ${tag%-r.1}. Android versionCode: $RELEASE_VERSION_CODE."
+    --notes "Based on Asterisk4Magisk/AsteriskBOX ${tag%-r.*}. Android versionCode: $RELEASE_VERSION_CODE."
 else
   jq -e '.draft == true' <<< "$existing" >/dev/null || fail "Release $tag is already published."
 fi

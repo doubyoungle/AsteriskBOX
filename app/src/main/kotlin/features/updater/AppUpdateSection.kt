@@ -18,12 +18,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.LocalAppServices
 import app.R
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import ui.clipboard.setPlainText
 import ui.components.AsteriskListRow
 import ui.components.AsteriskSection
 
@@ -40,6 +43,9 @@ internal fun AppUpdateSection() {
 @Composable
 private fun AppUpdateControls(activity: ComponentActivity) {
     val state by AppUpdater.state.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboard.current
+    val tipNotifier = LocalAppServices.current.tipNotifier
+    val copiedMessage = stringResource(R.string.common_copied)
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<UpdateAsset?>(null) }
@@ -108,6 +114,15 @@ private fun AppUpdateControls(activity: ComponentActivity) {
                 ),
                 enabled = !working,
                 onClick = { if (apk == null) confirm = asset else requestInstall(apk) },
+            )
+            AsteriskListRow(
+                title = stringResource(R.string.app_update_copy_link),
+                onClick = {
+                    scope.launch {
+                        clipboard.setPlainText(asset.url)
+                        tipNotifier.show(copiedMessage)
+                    }
+                },
             )
         }
     }
