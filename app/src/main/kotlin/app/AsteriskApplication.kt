@@ -15,6 +15,7 @@ import app.effects.AppActivityForegroundTracker
 import app.effects.observeRootProxyStatus
 import app.effects.SingBoxRuntimeLifecycleCoordinator
 import app.modes.RunModeVpnService
+import app.navigation.Route
 import features.boot.BootAutoConnect
 import data.AndroidAppStateStore
 import data.AppSettingsPreferences
@@ -68,11 +69,23 @@ import engine.proxy.ProxyServiceUseCase
 import features.home.HomeServiceOperation
 import features.resources.ResourceFileUpdateResult
 import features.resources.isBusy
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import ui.feedback.AndroidToastTipNotifier
 
 class AsteriskApplication : Application(), SingletonImageLoader.Factory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val navigationRequestsChannel = Channel<Route>(Channel.BUFFERED)
+
+    /** One-shot page requests from outside the composition, such as an update notification. */
+    internal val navigationRequests = navigationRequestsChannel.receiveAsFlow()
+
+    internal fun requestNavigation(route: Route) {
+        navigationRequestsChannel.trySend(route)
+    }
+
     internal val homeServiceOperationState = HomeServiceOperationState()
     internal val singBoxRuntime: SingBoxRuntimeRepository by lazy { SingBoxRuntimeRepository(appScope, this) }
     internal val monitoring: MonitoringRepository by lazy {
