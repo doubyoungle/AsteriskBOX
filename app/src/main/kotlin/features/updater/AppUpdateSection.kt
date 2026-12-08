@@ -9,6 +9,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.LocalAppServices
 import app.R
@@ -51,6 +53,8 @@ private fun AppUpdateControls(activity: ComponentActivity) {
     var confirm by remember { mutableStateOf<UpdateAsset?>(null) }
     var downloaded by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf<Int?>(null) }
+    val context = activity.applicationContext
+    var mirrorEnabled by remember { mutableStateOf(UpdateMirror.isEnabled(context)) }
 
     fun install(apk: File) {
         try {
@@ -104,7 +108,23 @@ private fun AppUpdateControls(activity: ComponentActivity) {
             enabled = !working && state !is AppUpdater.Check.Checking,
             onClick = {
                 message = null
-                scope.launch { AppUpdater.check(activity.applicationContext, manual = true) }
+                scope.launch {
+                    AppUpdater.check(activity.applicationContext, manual = true)
+                    AppUpdateNotifier.sync(activity.applicationContext, manual = true)
+                }
+            },
+        )
+        AsteriskListRow(
+            title = stringResource(R.string.app_update_mirror),
+            summary = stringResource(R.string.app_update_mirror_summary),
+            role = Role.Switch,
+            onClick = {
+                val enabled = !mirrorEnabled
+                UpdateMirror.setEnabled(context, enabled)
+                mirrorEnabled = enabled
+            },
+            trailingContent = {
+                Switch(checked = mirrorEnabled, onCheckedChange = null)
             },
         )
         if (asset != null) {
