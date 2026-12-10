@@ -31,18 +31,19 @@ import app.R
 import ui.components.AsteriskCancelButton
 import ui.components.AsteriskModalBottomSheet
 import ui.components.AsteriskSaveButton
-import ui.icons.AsteriskIcons as Icons
 import ui.theme.AsteriskShapeTokens
 
 @Composable
 internal fun ResourceAutoUpdateSheet(
     show: Boolean,
     enabled: Boolean,
+    coreAutoUpdateEnabled: Boolean,
     interval: String,
     onDismissRequest: () -> Unit,
-    onSave: (Boolean, String) -> Unit,
+    onSave: (Boolean, Boolean, String) -> Unit,
 ) {
     var enabledDraft by rememberSaveable(show) { mutableStateOf(enabled) }
+    var coreEnabledDraft by rememberSaveable(show) { mutableStateOf(coreAutoUpdateEnabled) }
     var intervalDraft by rememberSaveable(show) { mutableStateOf(interval) }
     val valid = resourceAutoUpdateIntervalMillis(true, intervalDraft) != null
     AsteriskModalBottomSheet(
@@ -57,7 +58,7 @@ internal fun ResourceAutoUpdateSheet(
         endAction = {
             AsteriskSaveButton(
                 enabled = valid,
-                onClick = { onSave(enabledDraft, intervalDraft.trim()) },
+                onClick = { onSave(enabledDraft, coreEnabledDraft, intervalDraft.trim()) },
             )
         },
     ) {
@@ -68,23 +69,18 @@ internal fun ResourceAutoUpdateSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .toggleable(enabledDraft, role = Role.Switch, onValueChange = { enabledDraft = it })
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.settings_resource_files_auto_update_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.settings_resource_files_auto_update_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = enabledDraft, onCheckedChange = null)
-            }
+            ResourceAutoUpdateSwitch(
+                title = stringResource(R.string.settings_resource_files_auto_update_title),
+                summary = stringResource(R.string.settings_resource_files_auto_update_summary),
+                checked = enabledDraft,
+                onCheckedChange = { enabledDraft = it },
+            )
+            ResourceAutoUpdateSwitch(
+                title = stringResource(R.string.settings_resource_files_core_auto_update_title),
+                summary = stringResource(R.string.settings_resource_files_core_auto_update_summary),
+                checked = coreEnabledDraft,
+                onCheckedChange = { coreEnabledDraft = it },
+            )
             OutlinedTextField(
                 shape = AsteriskShapeTokens.InnerContainer,
                 value = intervalDraft,
@@ -101,5 +97,31 @@ internal fun ResourceAutoUpdateSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         }
+    }
+}
+
+@Composable
+private fun ResourceAutoUpdateSwitch(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
