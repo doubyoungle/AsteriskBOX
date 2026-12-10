@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ !github.event.repository.fork }}
+    if: github.repository == 'Asterisk4Magisk/AsteriskBOX'
     name: Build, Publish, And Notify
     runs-on: ubuntu-latest
     timeout-minutes: 60
