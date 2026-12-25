@@ -186,7 +186,7 @@ fun AppContent(
     val activityApplication = LocalContext.current.applicationContext as? AsteriskApplication
     LaunchedEffect(activityApplication, navigator) {
         activityApplication?.navigationRequests?.collect { route ->
-            navigator.popUntil { key -> key is Route.Main }
+            while (navigator.backStackSize() > 1 && navigator.current() !is Route.Main) navigator.pop()
             navigator.push(route)
         }
     }
