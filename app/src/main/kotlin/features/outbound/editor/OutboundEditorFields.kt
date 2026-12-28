@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,7 +42,6 @@ import features.settings.SettingsSectionTitle
 import features.settings.SettingsSwitchRow
 import ui.components.AsteriskFilterChip
 import ui.components.AsteriskNoWrapTextField
-import ui.components.localizedLabel
 import ui.components.singBoxOptionLabel
 import ui.theme.AsteriskMotion
 import ui.theme.AsteriskShapeTokens
@@ -138,7 +136,17 @@ internal fun OutboundEditorField(
             value = document.text(field.path),
             onValueChange = { value -> onDocumentChange(document.setText(field.path, value)) },
             label = { Text(field.localizedLabel()) },
-            supportingText = errorText?.let { message -> ({ Text(message) }) },
+            placeholder = if (field.path == "connection_rotation_interval") {
+                { Text(stringResource(R.string.outbound_editor_example, "15m")) }
+            } else {
+                null
+            },
+            supportingText = when {
+                errorText != null -> ({ Text(errorText) })
+                field.path == "stream_receive_window" || field.path == "connection_receive_window" ->
+                    ({ Text(stringResource(R.string.outbound_editor_receive_window_hint)) })
+                else -> null
+            },
             isError = error != null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(
@@ -192,7 +200,7 @@ private fun OutboundKeyValueField(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            entries.forEachIndexed { index, (key, value) ->
+            entries.forEachIndexed { index, [key, value] ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -251,7 +259,11 @@ private fun OutboundSelectField(
     val options = document.selectOptions(field)
     val values = if (current in options) options else listOf(current) + options
     val defaultLabel = stringResource(
-        if (isHttpVersion) R.string.outbound_editor_http_version_auto else R.string.common_default,
+        when {
+            isHttpVersion -> R.string.outbound_editor_http_version_auto
+            field.path == "tls.fragment" -> R.string.outbound_tls_fragment_off
+            else -> R.string.common_default
+        },
     )
     SettingsDropdownRow(
         title = field.localizedLabel(),
@@ -260,7 +272,11 @@ private fun OutboundSelectField(
             option.takeIf(String::isNotBlank)?.let { field.localizedOptionLabel(it) } ?: defaultLabel
         },
         selectedIndex = values.indexOf(current).coerceAtLeast(0),
-        summary = error.orEmpty(),
+        summary = error ?: if (field.path == "tls.fragment" && current == "disorder") {
+            stringResource(R.string.outbound_tls_fragment_disorder_summary)
+        } else {
+            ""
+        },
         onSelectedIndexChange = { index ->
             onDocumentChange(document.setText(field.path, values[index]))
         },
@@ -410,7 +426,14 @@ private fun OutboundFieldSpec.localizedOptionLabel(option: String): String {
             else -> option
         }
     }
-    val labelRes = if (path in setOf("network_type", "fallback_network_type")) {
+    val labelRes = if (path == "tls.fragment") {
+        when (option) {
+            "segment" -> R.string.outbound_tls_fragment_segment
+            "disorder" -> R.string.outbound_tls_fragment_disorder
+            "record" -> R.string.outbound_tls_fragment_record
+            else -> null
+        }
+    } else if (path in setOf("network_type", "fallback_network_type")) {
         when (option) {
             "wifi" -> R.string.routing_network_type_wifi
             "cellular" -> R.string.routing_network_type_cellular
@@ -449,8 +472,7 @@ internal fun OutboundEditorSection.summaryRes(document: OutboundEditorDocument, 
     OutboundEditorSection.TLS -> R.string.outbound_editor_section_tls_summary
     OutboundEditorSection.TRANSPORT -> when {
         document.type != "vless" -> R.string.outbound_editor_section_transport_summary
-        document.text("transport.type").equals("xdrive", ignoreCase = true) ->
-            R.string.outbound_editor_section_xdrive_summary
+        document.usesXdrive -> R.string.outbound_editor_section_xdrive_summary
         document.value.xrayOnlyVlessTransportFeatures().isNotEmpty() ->
             R.string.outbound_editor_section_transport_plugin_summary
         else -> R.string.outbound_editor_section_transport_summary
@@ -466,12 +488,9 @@ private fun OutboundFieldSpec.localizedLabel(): String {
 }
 
 @Composable
-private fun OutboundEditorValidationError.localizedMessage(field: OutboundFieldSpec): String =
+private fun OutboundEditorValidationError.localizedMessage(field: OutboundFieldSpec): String? =
     when (reason) {
-        OutboundEditorValidationReason.REQUIRED -> stringResource(
-            R.string.outbound_editor_field_required,
-            field.localizedLabel(),
-        )
+        OutboundEditorValidationReason.REQUIRED -> stringResource(R.string.common_error_required)
         OutboundEditorValidationReason.INVALID_VALUE ->
             stringResource(R.string.outbound_editor_field_invalid, field.localizedLabel())
         OutboundEditorValidationReason.REALITY_ECH_CONFLICT ->
@@ -482,10 +501,7 @@ private fun OutboundEditorValidationError.localizedMessage(field: OutboundFieldS
             R.string.outbound_editor_integer_invalid,
             field.localizedLabel(),
         )
-        OutboundEditorValidationReason.INVALID_REFERENCE -> stringResource(
-            R.string.outbound_editor_reference_unavailable,
-            field.localizedLabel(),
-        )
+        OutboundEditorValidationReason.INVALID_REFERENCE -> null
         OutboundEditorValidationReason.HTTP_PATH_HOST_CONFLICT ->
             stringResource(R.string.outbound_editor_http_path_host_conflict)
         OutboundEditorValidationReason.HTTP_VERSION_PATH_OR_HOST_CONFLICT ->

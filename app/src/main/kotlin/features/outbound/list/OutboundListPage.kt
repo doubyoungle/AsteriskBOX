@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -51,7 +50,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -234,6 +232,7 @@ internal fun OutboundListPage(
     val stateChangedMessage = stringResource(R.string.outbound_group_sync_failed)
     val emptyClipboardMessage = stringResource(R.string.common_clipboard_empty)
     val copiedMessage = stringResource(R.string.common_copied)
+    val copyJsonFailedMessage = stringResource(R.string.outbound_share_json_failed)
     val xdriveNotice = stringResource(R.string.outbound_share_xdrive_notice)
     val noPingTargetsMessage = stringResource(R.string.outbound_ping_no_targets)
 
@@ -444,7 +443,7 @@ internal fun OutboundListPage(
                     placeholder = stringResource(R.string.outbound_search),
                     title = {
                         Column {
-                            Text(stringResource(R.string.outbound_management))
+                            Text(stringResource(R.string.settings_outbound_management))
                             val countEffectsMotion = AsteriskMotion.fastEffects<Float>()
                             AnimatedContent(
                                 targetState = visibleCount,
@@ -818,10 +817,18 @@ internal fun OutboundListPage(
 
                         OutboundShareAction.JSON -> {
                             launchOperation {
-                                clipboard.setPlainText(
-                                    outboundJsonWithoutManagedIdentity(outbound.json),
-                                )
-                                services.tipNotifier.show(copiedMessage)
+                                try {
+                                    clipboard.setPlainText(outboundJsonWithoutManagedIdentity(outbound.json))
+                                    services.tipNotifier.show(copiedMessage)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Throwable) {
+                                    services.tipNotifier.showError(
+                                        error,
+                                        copyJsonFailedMessage,
+                                        FailureLogContext(operation = "outbound_copy_json", stage = "export"),
+                                    )
+                                }
                             }
                         }
                     }

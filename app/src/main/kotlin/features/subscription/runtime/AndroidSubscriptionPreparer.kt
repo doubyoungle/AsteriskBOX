@@ -104,7 +104,7 @@ internal class AndroidSubscriptionPreparer(
                         headers = resolveSubscriptionRequestHeaders(
                             fetchOptions.requestHeaders,
                             { installationHwid },
-                        ).mapValues { (_, value) -> listOf(value) },
+                        ).mapValues { [_, value] -> listOf(value) },
                         proxy = proxy,
                         etag = etag,
                         lastModified = lastModified,
@@ -138,8 +138,9 @@ internal class AndroidSubscriptionPreparer(
                 onStage(SubscriptionSyncStage.Verifying)
                 stage = SubscriptionSyncStage.Verifying
                 decryptedContent = withContext(Dispatchers.Default) {
-                    val normalized = encodeSingBoxJson(parseSingBoxJson(decryptedContent))
-                    SingBoxConfigChecker.check(normalized)
+                    val root = parseSingBoxJson(decryptedContent)
+                    val normalized = encodeSingBoxJson(root)
+                    SingBoxConfigChecker.check(root, normalized)
                     normalized
                 }
             }
@@ -302,7 +303,7 @@ private fun applySubscriptionRequestHeaders(
     connection: HttpURLConnection,
     headers: Map<String, List<String>>,
 ) {
-    headers.forEach { (name, values) ->
+    headers.forEach { [name, values] ->
         values.forEachIndexed { index, value ->
             if (index == 0) connection.setRequestProperty(name, value)
             else connection.addRequestProperty(name, value)

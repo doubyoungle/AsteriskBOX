@@ -39,6 +39,7 @@ import app.R
 import app.collectAppState
 import app.selectableDetourOutbounds
 import engine.singbox.config.SingBoxJson
+import engine.singbox.config.normalizedOutboundOptions
 import features.dns.dnsServerTypeLabel
 import features.logs.FailureLogContext
 import features.outbound.usecase.OutboundCommandResult
@@ -81,6 +82,7 @@ internal fun OutboundEditorPage(
     val initialDocument = remember(editing?.json, type) {
         editing?.json
             ?.let { json -> runCatching { SingBoxJson.parseToJsonElement(json) as JsonObject }.getOrNull() }
+            ?.let { root -> runCatching { root.normalizedOutboundOptions() }.getOrDefault(root) }
             ?.let(::OutboundEditorDocument)
             ?: OutboundEditorDocument.create(type, "outbound_draft")
     }
@@ -129,7 +131,7 @@ internal fun OutboundEditorPage(
                 )
             },
     )
-    val referenceValues = referenceOptions.mapValues { (_, options) ->
+    val referenceValues = referenceOptions.mapValues { [_, options] ->
         options.map(OutboundReferenceOption::value)
     }
     val errors = if (attemptedSave) {
@@ -250,7 +252,7 @@ internal fun OutboundEditorPage(
             }
         }
         EditorListPane(
-            title = stringResource(R.string.outbound_management),
+            title = stringResource(R.string.settings_outbound_management),
             entries = groupEntries,
             selectedId = editing?.id,
             padding = contentPadding,
@@ -280,7 +282,7 @@ internal fun OutboundEditorPage(
                             OutlinedTextField(
                                 value = remarks,
                                 onValueChange = { remarks = it },
-                                label = { Text(stringResource(R.string.outbound_remarks)) },
+                                label = { Text(stringResource(R.string.common_remarks)) },
                                 singleLine = true,
                                 shape = AsteriskShapeTokens.InnerContainer,
                                 modifier = Modifier

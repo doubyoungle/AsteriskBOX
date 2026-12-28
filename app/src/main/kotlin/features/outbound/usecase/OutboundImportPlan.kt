@@ -11,6 +11,7 @@ import app.withRemovedManagedOutboundTags
 import engine.singbox.config.APP_DIRECT_OUTBOUND
 import engine.singbox.config.APP_GLOBAL_SELECTOR
 import engine.singbox.config.SingBoxJson
+import engine.singbox.config.normalizedOutboundOptions
 import features.importing.ImportIssue
 import features.importing.ImportIssueReason
 import features.importing.ImportIssueSeverity
@@ -26,11 +27,12 @@ import kotlinx.serialization.json.contentOrNull
 import utils.hasNonBlankString
 
 internal fun outboundJsonWithoutManagedIdentity(json: String): String {
-    val outbound = SingBoxJson.parseToJsonElement(json) as? JsonObject
+    // A parser exception may contain the original configuration.
+    val outbound = runCatching { SingBoxJson.parseToJsonElement(json) }.getOrNull() as? JsonObject
         ?: throw IllegalArgumentException("Stored outbound is not a JSON object")
     return SingBoxJson.encodeToString(
         JsonElement.serializer(),
-        JsonObject(outbound - "tag"),
+        JsonObject(outbound.normalizedOutboundOptions() - "tag"),
     )
 }
 
@@ -62,7 +64,7 @@ private fun AppState.withImportedOutbounds(
         id to item
     }
     val sourceTags = buildMap {
-        assigned.forEach { (id, item) ->
+        assigned.forEach { [id, item] ->
             item.sourceTag
                 .takeIf(String::isNotBlank)
                 ?.let { sourceTag ->
@@ -101,10 +103,10 @@ private fun AppState.withImportedOutbounds(
                 }
                 .map { group -> managedOutboundGroupSelectorTag(group.id, group.name) },
         )
-        addAll(assigned.map { (id, item) -> managedOutboundTag(id, item.remarks) })
+        addAll(assigned.map { [id, item] -> managedOutboundTag(id, item.remarks) })
     }
     val dnsResolverTags = dnsServers.mapTo(mutableSetOf()) { server -> server.tag }
-    val additions = assigned.map { (id, item) ->
+    val additions = assigned.map { [id, item] ->
         val source = SingBoxJson.parseToJsonElement(item.json) as? JsonObject
             ?: throw IllegalArgumentException("Imported outbound is not a JSON object")
         val normalized = source.toMutableMap().apply {
@@ -227,7 +229,7 @@ internal fun AppState.planOutboundImport(
     )
     val storedAdditions = appliedState.outbounds.takeLast(preliminaryOutcome.accepted.size)
     val referenceMutations = preliminaryOutcome.accepted.zip(storedAdditions)
-        .flatMap { (source, stored) ->
+        .flatMap { [source, stored] ->
             removedManagedReferenceMutations(source, stored)
         }
     return OutboundImportPlan(

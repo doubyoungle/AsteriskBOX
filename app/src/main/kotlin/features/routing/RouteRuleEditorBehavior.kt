@@ -5,9 +5,10 @@ package features.routing
 
 import engine.singbox.singBoxRuleMatcherValueError
 import app.AppState
+import app.SingBoxRouteResolveOptions
 import app.SingBoxRouteRuleActionReject
+import app.SingBoxRouteRuleActionResolve
 import app.SingBoxRouteRuleActionRoute
-import engine.singbox.config.hasLegacyRouteModeMatcher
 import app.SingBoxRouteRuleLogicalModeAnd
 import app.SingBoxRouteRuleLogicalModeOr
 import app.SingBoxRouteRuleState
@@ -16,6 +17,8 @@ import app.SingBoxRouteRuleTypeLogical
 import app.nextAvailableRouteRuleId
 import engine.singbox.config.APP_GLOBAL_SELECTOR
 import engine.singbox.config.withoutInactiveFields
+import engine.singbox.config.withoutLegacyRouteModeMatcher
+import engine.singbox.isNonNegativeSingBoxDuration
 
 internal fun AppState.withSavedRouteRule(
     rule: SingBoxRouteRuleState,
@@ -61,7 +64,7 @@ internal fun SingBoxRouteRuleState.sanitized(): SingBoxRouteRuleState {
     val sanitizedRejectMethod = rejectMethod.takeIf {
         it in setOf("default", "drop", "reply")
     } ?: "default"
-    return copy(
+    return withoutLegacyRouteModeMatcher().copy(
         remarks = remarks.trim(),
         type = type.takeIf {
             it == SingBoxRouteRuleTypeDefault || it == SingBoxRouteRuleTypeLogical
@@ -85,8 +88,6 @@ internal fun SingBoxRouteRuleState.sanitized(): SingBoxRouteRuleState {
         sourceHostname = sourceHostname.normalized(),
         preferredBy = preferredBy.normalized(),
 
-        enabled = enabled && !hasLegacyRouteModeMatcher(),
-        clashMode = "",
         network = network.normalized(),
         protocol = protocol.normalized(),
         domain = domain.normalized(),
@@ -106,13 +107,30 @@ internal fun SingBoxRouteRuleState.sanitized(): SingBoxRouteRuleState {
         dnsServerAddress = dnsServerAddress.normalized(),
         dnsSearchDomain = dnsSearchDomain.normalized(),
         ruleSet = ruleSet.normalized(),
-        action = action.takeIf {
-            it == SingBoxRouteRuleActionRoute || it == SingBoxRouteRuleActionReject
-        } ?: SingBoxRouteRuleActionRoute,
+        action = when (action) {
+            SingBoxRouteRuleActionReject, SingBoxRouteRuleActionResolve -> action
+            else -> SingBoxRouteRuleActionRoute
+        },
         outbound = outbound.trim().ifBlank { APP_GLOBAL_SELECTOR },
         rejectMethod = sanitizedRejectMethod,
         rejectNoDrop = rejectNoDrop && sanitizedRejectMethod != "drop",
+        resolveOptions = resolveOptions.copy(
+            server = resolveOptions.server.trim(),
+            strategy = resolveOptions.strategy.trim(),
+            timeout = resolveOptions.timeout.trim(),
+        ),
     ).withoutInactiveFields()
+}
+
+internal fun SingBoxRouteResolveOptions.hasValidTimeout(): Boolean =
+    timeout.isBlank() || isNonNegativeSingBoxDuration(timeout)
+
+internal fun SingBoxRouteResolveOptions.hasAvailableServer(state: AppState): Boolean =
+    server.isBlank() || state.dnsServers.any { it.tag == server }
+
+internal fun SingBoxRouteRuleState.hasValidResolveOptions(state: AppState): Boolean {
+    if (action != SingBoxRouteRuleActionResolve) return true
+    return resolveOptions.hasValidTimeout() && resolveOptions.hasAvailableServer(state)
 }
 
 private fun List<String>.normalized(): List<String> =
@@ -135,7 +153,7 @@ internal fun SingBoxRouteRuleState.hasValidAdditionalRouteMatchers(preferredByTa
         "network_interface_address" to networkInterfaceAddress,
         "source_mac_address" to sourceMacAddress,
         "source_hostname" to sourceHostname,
-    ).all { (field, values) ->
+    ).all { [field, values] ->
         values.all { singBoxRuleMatcherValueError(field, it, "invalid") == null }
     }
 }

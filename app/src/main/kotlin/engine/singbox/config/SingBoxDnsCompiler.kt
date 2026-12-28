@@ -3,26 +3,25 @@
 
 package engine.singbox.config
 
-import features.dns.ManagedFakeIpDnsTag
-import app.effectiveFakeIpEnabled
-import features.dns.withIpv4FakeIpSettings
-import engine.network.normalizedFakeIpIpv4Pool
-import app.withPrunedDnsEvaluationReferences
-
 import app.AppState
-import app.SingBoxDnsRuleMatchState
+import app.CustomResourceFileState
 import app.SingBoxDnsRuleLogicalModeAnd
 import app.SingBoxDnsRuleLogicalModeOr
+import app.SingBoxDnsRuleMatchState
 import app.SingBoxDnsRuleMatchers
 import app.SingBoxDnsRuleState
 import app.SingBoxDnsRuleTypeDefault
 import app.SingBoxDnsRuleTypeLogical
 import app.SingBoxDnsServerState
 import app.SingBoxDnsServerTypes
-import app.effectiveLocalDnsEnabled
+import app.effectiveFakeIpEnabled
+import app.withPrunedDnsEvaluationReferences
+import engine.network.normalizedFakeIpIpv4Pool
 import engine.singbox.DefaultSingBoxDnsServers
 import engine.singbox.SingBoxUnsigned32Max
 import engine.singbox.singBoxRuleMatcherValueError
+import features.dns.ManagedFakeIpDnsTag
+import features.resources.isHostsResource
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,7 +52,7 @@ internal object SingBoxDnsCompiler {
         appState: AppState,
         hostsResourcePaths: Map<Int, String> = emptyMap(),
     ): SingBoxDnsCompileResult? {
-        if (!appState.effectiveLocalDnsEnabled) return null
+        if (!appState.enableLocalDns) return null
         val normalized = appState.withIpv4FakeIpSettings()
         if (normalized !== appState) return compile(normalized, hostsResourcePaths)
 
@@ -165,7 +164,7 @@ internal fun SingBoxDnsRuleState.hasValidDnsRuleStructure(
     }
 }
 
-internal fun compileManagedDnsRules(rules: List<SingBoxDnsRuleState>): List<JsonObject> =
+private fun compileManagedDnsRules(rules: List<SingBoxDnsRuleState>): List<JsonObject> =
     rules.map(SingBoxDnsRuleState::sanitized)
         .withPrunedDnsEvaluationReferences()
         .filter(SingBoxDnsRuleState::enabled)
@@ -227,7 +226,7 @@ internal fun SingBoxDnsRuleState.sanitized(): SingBoxDnsRuleState {
         match.field.trim() !in SingBoxDnsRuleMatchers && match.values.any(String::isNotBlank)
     }
     val lostEnabledChild = type == SingBoxDnsRuleTypeLogical &&
-        logicalRules.zip(children).any { (previous, updated) -> previous.enabled && !updated.enabled }
+        logicalRules.zip(children).any { [previous, updated] -> previous.enabled && !updated.enabled }
     // Removing an unsupported condition must never turn a saved rule into a broader match.
     return copy(
         enabled = enabled && !lostMatcher && !lostEnabledChild,
@@ -243,7 +242,7 @@ internal fun SingBoxDnsRuleState.sanitized(): SingBoxDnsRuleState {
             .map(SingBoxDnsRuleMatchState::sanitized)
             .filter { match -> match.field in SingBoxDnsRuleMatchers && match.values.isNotEmpty() }
             .groupBy(SingBoxDnsRuleMatchState::field)
-            .map { (field, matches) ->
+            .map { [field, matches] ->
                 SingBoxDnsRuleMatchState(
                     field = field,
                     values = matches.flatMap(SingBoxDnsRuleMatchState::values)
@@ -266,7 +265,7 @@ internal fun SingBoxDnsRuleState.sanitized(): SingBoxDnsRuleState {
     ).withoutInactiveFields()
 }
 
-internal fun SingBoxDnsRuleMatchState.sanitized(): SingBoxDnsRuleMatchState =
+private fun SingBoxDnsRuleMatchState.sanitized(): SingBoxDnsRuleMatchState =
     copy(
         field = field.trim(),
         values = values.toTrimmedNonEmptyDistinctList(),
@@ -286,7 +285,7 @@ private fun SingBoxDnsServerState.toJson(hostsPaths: List<String>): JsonObject =
             val hosts = parsePredefinedHosts(predefinedHosts)
             if (hosts.isNotEmpty()) {
                 putJsonObject("predefined") {
-                    hosts.forEach { (domain, addresses) ->
+                    hosts.forEach { [domain, addresses] ->
                         if (addresses.size == 1) {
                             put(domain, addresses.first())
                         } else {
@@ -441,7 +440,7 @@ private fun compileDnsRuleMatch(rule: SingBoxDnsRuleState): JsonObject = buildJs
                 val addressMap = parseRuleAddressMap(match.values)
                 if (addressMap.isNotEmpty()) {
                     putJsonObject(match.field) {
-                        addressMap.forEach { (name, addresses) ->
+                        addressMap.forEach { [name, addresses] ->
                             putJsonArray(name) { addresses.forEach(::add) }
                         }
                     }
@@ -495,6 +494,15 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.putRouteOptions(ruleSta
     putIfNotBlank("client_subnet", ruleState.clientSubnet)
 }
 
+private fun resolveHostsResourcePaths(
+    resourceIds: List<Int>,
+    resources: List<CustomResourceFileState>,
+    paths: Map<Int, String>,
+): List<String> = resourceIds.distinct().mapNotNull { id ->
+    if (resources.none { it.id == id && it.name.isHostsResource() }) return@mapNotNull null
+    paths[id]?.takeIf(String::isNotBlank)
+}
+
 private fun parsePredefinedHosts(values: List<String>): Map<String, List<String>> =
     buildMap {
         values.forEach { entry ->
@@ -509,26 +517,6 @@ private fun parsePredefinedHosts(values: List<String>): Map<String, List<String>
             if (domain.isNotEmpty() && addresses.isNotEmpty()) put(domain, addresses)
         }
     }
-
-internal fun parseRuleAddressMap(values: List<String>): Map<String, List<String>> =
-    values
-        .onEach { entry ->
-            require(singBoxRuleMatcherValueError("network_interface_address", entry, "invalid") == null) {
-                "Invalid rule interface address matcher"
-            }
-        }
-        .mapNotNull { entry ->
-            val separator = entry.indexOf('=')
-            if (separator <= 0 || separator >= entry.lastIndex) return@mapNotNull null
-            val name = entry.substring(0, separator).trim()
-            val addresses = entry.substring(separator + 1)
-                .split(',')
-                .map(String::trim)
-                .filter(String::isNotEmpty)
-            if (name.isEmpty() || addresses.isEmpty()) null else name to addresses
-        }
-        .groupBy(Pair<String, List<String>>::first, Pair<String, List<String>>::second)
-        .mapValues { (_, addressLists) -> addressLists.flatten().distinct() }
 
 private val DialDnsServerTypes = setOf(
     "udp",
