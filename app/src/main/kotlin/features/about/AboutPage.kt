@@ -46,6 +46,7 @@ fun AboutPage(
         ) {
             item(key = "about_identity") { AboutIdentityHeader() }
             item(key = "about_runtime") { AboutRuntimeSection() }
+            item(key = "app_update") { features.updater.AppUpdateSection() }
             item(key = "about_other") {
                 AboutLinksSection(title = stringResource(R.string.about_other))
             }
