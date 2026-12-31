@@ -17,6 +17,7 @@ import engine.network.ProxyIpProbeRequest
 import engine.network.ProxyIpProbeResponse
 import engine.network.isIpv6Address
 import engine.network.readOrCreateProxyIpProbeToken
+import engine.singbox.SingBoxTailscaleManager
 import engine.singbox.config.parseSingBoxJson
 import engine.singbox.singBoxControlConfig
 import engine.singbox.singBoxModeName
@@ -25,8 +26,8 @@ import features.settings.DefaultConnectionTestUrl
 import features.settings.isValidConnectionTestUrl
 import features.logs.AndroidAppLogger
 import features.resources.runtime.singBoxResourceFilesDir
-import features.resources.runtime.singBoxResourceFilePaths
 import features.resources.runtime.skipsBundledCoreConfigCheck
+import features.tailscale.TailscaleManager
 import io.nekohasekai.libbox.StatusMessage
 import java.io.File
 import java.net.URI
@@ -145,18 +146,7 @@ internal class SingBoxRuntimeRepository(
             if (resetSnapshots) {
                 SingBoxRuntimeState()
             } else {
-                current.copy(
-                    running = false,
-                    serviceStartedAtMillis = 0L,
-                    traffic = current.traffic.copy(connected = false),
-                    proxiesRefreshing = false,
-                    delayTestingTarget = null,
-                    delayTestingCompleted = 0,
-                    delayTestingTotal = 0,
-                    delayTestingBaselines = emptyMap(),
-                    nodeDelayTesting = emptyMap(),
-                    lastError = "",
-                )
+                current.disconnected("")
             }
         }
     }
@@ -457,18 +447,7 @@ internal class SingBoxRuntimeRepository(
                     if (isCurrentLocked(listenerGeneration, target)) session.also { session = null } else null
                 }
                 updateIfCurrent(listenerGeneration) { current ->
-                    current.copy(
-                        running = false,
-                        serviceStartedAtMillis = 0L,
-                        traffic = current.traffic.copy(connected = false),
-                        proxiesRefreshing = false,
-                        delayTestingTarget = null,
-                        delayTestingCompleted = 0,
-                        delayTestingTotal = 0,
-                        delayTestingBaselines = emptyMap(),
-                        nodeDelayTesting = emptyMap(),
-                        lastError = message,
-                    )
+                    current.disconnected(message)
                 }
                 if (disconnected != null) {
                     appScope.launch(Dispatchers.IO) {
@@ -585,12 +564,25 @@ internal class SingBoxRuntimeRepository(
     suspend fun activeCommandClient(appState: AppState): SingBoxCommandClient =
         requireActiveSession(appState)
 
+    fun tailscaleManager(): TailscaleManager = SingBoxTailscaleManager(state) { appState, sessionId ->
+        // A command from an old device list must never start or wait for a replacement session.
+        check(appState.proxyRunning && sessionId > 0L)
+        val target = appState.commandTarget()
+        synchronized(sessionLock) {
+            val current = state.value
+            check(sessionTarget == target && current.running && current.serviceStartedAtMillis == sessionId) {
+                "sing-box session changed during Tailscale operation"
+            }
+            checkNotNull(session)
+        }
+    }
+
     suspend fun usesBundledCore(runMode: Int): Boolean = withContext(Dispatchers.IO) {
         !appContext.skipsBundledCoreConfigCheck(runMode)
     }
 
     suspend fun proxyEntryHosts(node: String): List<String> = withContext(Dispatchers.IO) {
-        val file = File(appContext.singBoxResourceFilePaths().dataDir, "config.json")
+        val file = File(appContext.singBoxResourceFilesDir(), "config.json")
         val config = parseSingBoxJson(file.readText())
         val outbound = sequenceOf("outbounds", "endpoints")
             .flatMap { (config[it] as? JsonArray).orEmpty().asSequence() }
@@ -868,6 +860,19 @@ internal fun <T> updateStateIfGenerationCurrent(
         true
     }
 }
+
+private fun SingBoxRuntimeState.disconnected(message: String): SingBoxRuntimeState = copy(
+    running = false,
+    serviceStartedAtMillis = 0L,
+    traffic = traffic.copy(connected = false),
+    proxiesRefreshing = false,
+    delayTestingTarget = null,
+    delayTestingCompleted = 0,
+    delayTestingTotal = 0,
+    delayTestingBaselines = emptyMap(),
+    nodeDelayTesting = emptyMap(),
+    lastError = message,
+)
 
 internal fun SingBoxRuntimeState.withProxySnapshot(
     proxies: SingBoxProxiesState,

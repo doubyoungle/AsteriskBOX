@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,12 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.R
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 import ui.layout.rememberRuleGridColumns
 import ui.theme.AsteriskMotion
 import ui.theme.AsteriskShapeTokens
@@ -55,18 +58,19 @@ internal fun <T> RuleManagementGrid(
     emptyState: @Composable () -> Unit,
     card: @Composable (T, Boolean, Modifier) -> Unit,
 ) {
-    val preview = rememberReorderPreview(rules, ruleId) { ids ->
+    val preview = rememberReorderPreview(
+        items = rules,
+        key = ruleId,
+        itemIndexOffset = if (extraHeader == null) 1 else 2,
+    ) { ids ->
         onReorder(ids)
         true
     }
     val gridState = rememberLazyGridState()
-    val reorderableState = rememberAsteriskReorderableLazyGridState(
+    val reorderableState = rememberReorderableLazyGridState(
         lazyGridState = gridState,
-        itemCount = rules.size,
-        indexOffset = if (extraHeader == null) 1 else 2,
         scrollThresholdPadding = verticalReorderScrollThresholdPadding(contentPadding),
-        onMove = preview.onMove,
-    )
+    ) { from, to -> preview.onMove(from.index, to.index) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(rememberRuleGridColumns(maxWidth, contentPadding)),
@@ -85,7 +89,7 @@ internal fun <T> RuleManagementGrid(
             } else {
                 items(preview.items, key = ruleId, contentType = { "rule" }) { rule ->
                     ReorderableItem(
-                        state = reorderableState.reorderableState,
+                        state = reorderableState,
                         key = ruleId(rule),
                         modifier = Modifier.fillMaxWidth(),
                         animateItemModifier = Modifier.animateItem(),
@@ -95,15 +99,48 @@ internal fun <T> RuleManagementGrid(
                             .longPressReorderDragHandle(
                                 scope = this,
                                 enabled = rules.size > 1,
-                                state = reorderableState,
-                                onDragStarted = preview.onDragStarted,
-                                onDragStopped = preview.onDragStopped,
+                                preview = preview,
                             )
                         card(rule, isDragging, dragHandle)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun RuleManagementEmptyState(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 240.dp)
+            .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(48.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 

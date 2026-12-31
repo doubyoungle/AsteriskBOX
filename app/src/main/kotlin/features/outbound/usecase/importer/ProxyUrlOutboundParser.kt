@@ -3,7 +3,11 @@
 
 package features.outbound.usecase.importer
 
+import engine.singbox.checkedTlsFingerprint
 import engine.singbox.config.SingBoxJson
+import engine.singbox.echPem
+import engine.singbox.encodeShareCredentials
+import engine.singbox.normalizeCertificateFingerprint
 import features.importing.ImportIssue
 import features.importing.ImportIssueReason
 import features.importing.ImportLimitException
@@ -29,14 +33,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import utils.checkedTlsFingerprint
 import utils.decodePaddedBase64StringOrNull
-import utils.echPem
 import utils.encodeBase64
-import utils.encodeShareCredentials
 import utils.intOrZero
 import utils.isHttpHeaderName
-import utils.normalizeCertificateFingerprint
 import utils.param
 import utils.putIfNotBlank
 import utils.putIfPositive
@@ -89,7 +89,7 @@ internal object ProxyUrlOutboundParser {
         """(?i)(?<![a-z0-9+._-])(?:socks(?:4a?|5h?)?|https?|ss|vmess|vless|trojan|hysteria|hy1|""" +
             """shadowtls|tuic|(?:hysteria2|hy2)(?:\+realm(?:\+http)?)?|anytls|snell|ssh|tor|""" +
             """naive(?:\+(?:https|quic))?|wg|wireguard|awg|warp|""" +
-            """mierus?|sq|shadowquic|juicity|sudoku)://[^\s<>"']+""",
+            """mierus?|sq|shadowquic|juicity|tsudoku|sudoku)://[^\s<>"']+""",
     )
 
     fun parseOutcomeOrNull(content: String): ImportOutcome<ImportedSingBoxOutbound>? {
