@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0
 
 import json
@@ -9,8 +8,12 @@ import sys
 from pathlib import Path
 
 from fork_release_policy import (
-    ANDROID_MAX_VERSION_CODE, distribution_floor, latest_stable, upstream_version_code,
+    ANDROID_MAX_VERSION_CODE,
+    distribution_floor,
+    latest_stable,
+    upstream_version_code,
 )
+from merge_upstream import apply_fork_overlay
 
 UPSTREAM = "Asterisk4Magisk/AsteriskBOX"
 FIRST_TRACKED_TAG = "v1.2.1"
@@ -99,20 +102,22 @@ def release_candidate(upstream_release, fork_releases, repo, revision):
         if len(parents) != 2 or parents[0] != upstream_commit:
             raise ValueError(f"Existing {fork_tag} does not have the expected upstream first parent")
         overlay_source = parents[1]
-        if subprocess.run(["git", "merge-base", "--is-ancestor", overlay_source, fork_source]).returncode:
+        if subprocess.run(["git", "merge-base", "--is-ancestor", overlay_source, fork_source], check=False).returncode:
             raise ValueError(f"Existing {fork_tag} has a fork parent outside the current fork history")
 
     bases = run("git", "merge-base", "--all", overlay_source, "refs/remotes/upstream/main").splitlines()
     if len(bases) != 1:
         raise ValueError("Cannot identify a unique fork overlay base")
-    if subprocess.run(["git", "merge-base", "--is-ancestor", FORK_POINT, bases[0]]).returncode:
+    if subprocess.run(["git", "merge-base", "--is-ancestor", FORK_POINT, bases[0]], check=False).returncode:
         raise ValueError("Fork overlay base predates the original fork point. Confirm upstream history.")
     overlay = subprocess.check_output(["git", "diff", "--binary", "--full-index", bases[0], overlay_source])
     if not overlay:
         raise ValueError("Fork overlay is empty")
     run("git", "switch", "--detach", upstream_commit)
-    if subprocess.run(["git", "apply", "--3way", "--index"], input=overlay).returncode:
-        raise ValueError(f"Fork changes conflict with {upstream_tag}")
+    try:
+        apply_fork_overlay(overlay)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f"Cannot apply fork changes to {upstream_tag}: {error}") from error
     match = re.search(r'^\s*const val VERSION_NAME = "([^"]+)"', Path(PROJECT_CONFIG).read_text(), re.MULTILINE)
     if not match or match[1] != upstream_tag[1:]:
         raise ValueError("Fork overlay changed the upstream source version")

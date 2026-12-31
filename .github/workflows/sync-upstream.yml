@@ -33,7 +33,5 @@ jobs:
             echo "Upstream release $tag is already included in main."
             exit 0
           fi
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              merge --no-edit FETCH_HEAD
+          python3 -I .github/scripts/merge_upstream.py
           git push origin HEAD:refs/heads/main
