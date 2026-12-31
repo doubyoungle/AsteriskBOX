@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import app.modes.RunModeVpnService
 import com.journeyapps.barcodescanner.ScanContract
-import app.navigation.Route
 import data.AppSettingsPreferences
 import engine.vpn.AndroidVpnPermissionRequester
 import features.settings.locale.localizedAppContext
@@ -37,8 +36,6 @@ import features.importing.ImportStage
 import features.importing.reportImportFailure
 import features.boot.BootAutoConnect
 import features.subscription.parseSubscriptionDeepLink
-import features.updater.AppUpdater
-import features.updater.AppUpdateNotifier
 import features.subscription.usecase.OutboundSubscriptionUpdateResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -180,10 +177,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         overlayPermissionPending = savedInstanceState?.getBoolean(OverlayPermissionPendingKey) == true
         super.onCreate(savedInstanceState)
-        lifecycleScope.launch {
-            AppUpdater.check(applicationContext)
-            AppUpdateNotifier.sync(applicationContext)
-        }
         observeRecentTasksVisibility()
         observeScreenshotProtection()
         observeLauncherIconVisibility()
@@ -212,7 +205,6 @@ class MainActivity : ComponentActivity() {
         requestStartupPermissions()
         if (savedInstanceState == null) {
             readAutoConnectRequest(intent)
-            readUpdateNotificationRequest(intent)
             handleExternalIntent(intent)
         }
     }
@@ -246,18 +238,6 @@ class MainActivity : ComponentActivity() {
         pendingAutoConnect = true
     }
 
-    /**
-     * A tap on the update notification asks for the About page. A launch from recents replays
-     * the original intent, so only a fresh delivery counts as a request; the About section
-     * keeps the download and install flow.
-     */
-    private fun readUpdateNotificationRequest(intent: Intent?) {
-        if (intent?.action != AppUpdateNotifier.ActionOpenAbout) return
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        intent.action = null
-        (application as AsteriskApplication).requestNavigation(Route.About)
-    }
-
     private fun observeRecentTasksVisibility() {
         applyAppStateWhileStarted(AppState::hideRecentTasks) { value -> setRecentTasksHidden(value) }
     }
@@ -273,7 +253,6 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleExternalIntent(intent)
         readAutoConnectRequest(intent)
-        readUpdateNotificationRequest(intent)
     }
 
     private fun handleExternalIntent(intent: Intent?) {

@@ -135,7 +135,11 @@ def release_candidate(upstream_release, fork_releases, repo, revision):
     # are brought into main by sync-upstream; pushing workflow changes with GITHUB_TOKEN is rejected.
     run("git", "rm", "-r", "-f", "--ignore-unmatch", ".github/workflows")
     run("git", "checkout", overlay_source, "--", ".github/workflows")
-    if "AppUpdateSection()" not in Path("app/src/main/kotlin/features/about/AboutPage.kt").read_text():
+    # A retry may reproduce a tag created before the updater moved out of MainActivity.
+    if not existing and "features.updater.AppUpdateEffect(" not in Path("app/src/main/kotlin/app/AppContent.kt").read_text():
+        raise ValueError("Fork overlay lost the startup update check and notification handler")
+    about_entry = "AppUpdateSection()" if existing else "features.updater.AppUpdateSection()"
+    if about_entry not in Path("app/src/main/kotlin/features/about/AboutPage.kt").read_text():
         raise ValueError("Fork overlay lost the app updater entry")
     tree = run("git", "write-tree")
 

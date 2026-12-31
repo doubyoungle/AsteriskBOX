@@ -2,6 +2,7 @@
 
 """Merge upstream with the fork, handling only simple Kotlin import conflicts."""
 
+import os
 import re
 import subprocess
 import sys
@@ -111,6 +112,7 @@ def apply_fork_overlay(overlay):
 
 
 def sync_upstream():
+    """Return True only when the import resolver intervened in this merge."""
     bot = [
         "git", "-c", "user.name=github-actions[bot]",
         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
@@ -122,12 +124,16 @@ def sync_upstream():
         subprocess.check_output(["git", "rev-parse", "--verify", "--quiet", "MERGE_HEAD"])
         resolve_conflicts()
         subprocess.run([*bot, "commit", "--no-edit"], check=True)
-    else:
-        result.check_returncode()
+        return True
+    result.check_returncode()
+    return False
 
 
 if __name__ == "__main__":
     try:
-        sync_upstream()
+        resolved = sync_upstream()
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as stream:
+                print(f"resolved={str(resolved).lower()}", file=stream)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"::error::{error}")

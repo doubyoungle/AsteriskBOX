@@ -2,11 +2,14 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from merge_upstream import apply_fork_overlay, resolve_imports, sync_upstream
+from merge_upstream import apply_fork_overlay, resolve_imports
+
+SYNC_SCRIPT = Path(__file__).resolve().with_name("merge_upstream.py")
 
 
 def conflict(ours, base, theirs):
@@ -94,12 +97,32 @@ class GitMergeTests(unittest.TestCase):
         self.assertEqual(self.source.read_text(), EXPECTED)
         self.assertEqual(git("ls-files", "-u"), b"")
 
+    def run_sync(self, *, success=True):
+        output = Path.cwd() / ".git" / "outputs"
+        output.touch()
+        result = subprocess.run(
+            [sys.executable, "-I", str(SYNC_SCRIPT)],
+            env={**os.environ, "GITHUB_OUTPUT": str(output)},
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return output.read_text(), result.stderr
+
+    def test_clean_sync_does_not_request_compilation(self):
+        self.branches()
+        git("switch", "-q", "--detach", "fork^")
+        git("fetch", "-q", ".", "upstream")
+        output, _ = self.run_sync()
+        self.assertEqual(output, "resolved=false\n")
+        self.assertEqual(git("rev-parse", "HEAD"), git("rev-parse", "upstream"))
+
     def test_sync_produces_same_content_and_two_parents(self):
         self.branches()
         parents = git("rev-parse", "fork", "upstream")
         git("switch", "-q", "fork")
         git("fetch", "-q", ".", "upstream")
-        sync_upstream()
+        output, _ = self.run_sync()
+        self.assertEqual(output, "resolved=true\n")
         self.assertEqual(git("show", "HEAD:AppContent.kt").decode(), EXPECTED)
         self.assertEqual(git("rev-parse", "HEAD^1", "HEAD^2"), parents)
         self.assertEqual(git("status", "--porcelain"), b"")
@@ -109,8 +132,9 @@ class GitMergeTests(unittest.TestCase):
         git("switch", "-q", "fork")
         before = git("rev-parse", "HEAD")
         git("fetch", "-q", ".", "upstream")
-        with self.assertRaisesRegex(ValueError, "Other.kt"):
-            sync_upstream()
+        output, error = self.run_sync(success=False)
+        self.assertEqual(output, "")
+        self.assertIn("Other.kt", error)
         self.assertEqual(git("rev-parse", "HEAD"), before)
         self.assertIn(b"Other.kt", git("ls-files", "-u"))
 

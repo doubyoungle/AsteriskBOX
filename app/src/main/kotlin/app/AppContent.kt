@@ -64,7 +64,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -182,16 +181,6 @@ fun AppContent(
     val backStack = rememberNavBackStack(Route.Main)
     val navigator = remember { Navigator(backStack) }
 
-    // A notification asked for a page before the composition existed; the request is queued
-    // in the application, so it is delivered here even when the app was started from the shade.
-    val activityApplication = LocalContext.current.applicationContext as? AsteriskApplication
-    LaunchedEffect(activityApplication, navigator) {
-        activityApplication?.navigationRequests?.collect { route ->
-            while (navigator.backStackSize() > 1 && navigator.current() !is Route.Main) navigator.pop()
-            navigator.push(route)
-        }
-    }
-
     NodeDelayAutoProbe(
         stateStore = LocalAppStateStore.current,
         singBoxRuntime = LocalAppServices.current.singBoxRuntime,
@@ -199,6 +188,7 @@ fun AppContent(
     )
 
     MainScreenBackHandler(mainDestinationState, navigator)
+    features.updater.AppUpdateEffect(navigator)
 
     val window = rememberAdaptiveWindow()
     // An editor hides the rail during its transition, but Home must not switch to the bottom bar.
